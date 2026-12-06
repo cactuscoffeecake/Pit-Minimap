@@ -10,6 +10,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.input.Keyboard;
 
 import java.io.File;
@@ -20,6 +21,7 @@ public class PitMinimap {
 
     public static final String MODID = "pitminimap";
     public static MinimapConfig config;
+    public static boolean openEditor = false;
 
     private KeyBinding keyToggle, keyZoomIn, keyZoomOut, keyWaypoint;
 
@@ -52,12 +54,15 @@ public class PitMinimap {
             config.save();
             msg("Minimap " + (config.enabled ? "enabled" : "disabled"));
         }
+        // Zoom keys change how much of the Pit the fixed map covers (or follow-mode zoom).
         while (keyZoomIn.isPressed()) {
-            config.zoom = Math.max(12, (int) Math.round(config.zoom * 0.75));
+            if (config.fixed) config.radius = Math.max(20, (int) Math.round(config.radius * 0.8));
+            else config.zoom = Math.max(12, (int) Math.round(config.zoom * 0.75));
             config.save();
         }
         while (keyZoomOut.isPressed()) {
-            config.zoom = Math.min(160, (int) Math.round(config.zoom * 1.33));
+            if (config.fixed) config.radius = Math.min(300, (int) Math.round(config.radius * 1.25));
+            else config.zoom = Math.min(160, (int) Math.round(config.zoom * 1.33));
             config.save();
         }
         while (keyWaypoint.isPressed()) {
@@ -70,6 +75,14 @@ public class PitMinimap {
                     (int) Math.floor(mc.thePlayer.posZ)));
             config.save();
             msg("Added waypoint " + name);
+        }
+    }
+
+    @SubscribeEvent
+    public void onTick(TickEvent.ClientTickEvent e) {
+        if (e.phase == TickEvent.Phase.END && openEditor) {
+            openEditor = false;
+            Minecraft.getMinecraft().displayGuiScreen(new EditScreen());
         }
     }
 

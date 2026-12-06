@@ -38,23 +38,47 @@ public class MapCommand extends CommandBase {
     @Override
     public void processCommand(ICommandSender sender, String[] a) throws CommandException {
         MinimapConfig c = PitMinimap.config;
+        Minecraft mc = Minecraft.getMinecraft();
+
         if (a.length == 0 || a[0].equalsIgnoreCase("help")) {
-            PitMinimap.msg("Commands:");
-            PitMinimap.msg("toggle | rotate | coords | shade | pitonly | waypoints");
-            PitMinimap.msg("zoom <12-160> | size <60-200> | opacity <20-100> | corner <tl|tr|bl|br>");
-            PitMinimap.msg("wp add <name> | wp remove <name> | wp list | wp clear");
+            PitMinimap.msg("\u00a7fLayout:\u00a77 edit | size <60-300> | pos <x%> <y%> | corner <tl|tr|bl|br> | opacity <20-100>");
+            PitMinimap.msg("\u00a7fFixed map:\u00a77 center [x z] | area <20-300> | fixed (toggle full-map/follow)");
+            PitMinimap.msg("\u00a7fToggles:\u00a77 toggle | coords | shade | pitonly | waypoints | rotate (follow mode) | zoom <n> (follow mode)");
+            PitMinimap.msg("\u00a7fWaypoints:\u00a77 wp add <name> | wp remove <name> | wp list | wp clear");
             return;
         }
 
         String cmd = a[0].toLowerCase();
         switch (cmd) {
+            case "edit":
+                PitMinimap.openEditor = true; // opened on the next tick, after chat closes
+                return;
             case "toggle":
                 c.enabled = !c.enabled;
                 PitMinimap.msg("Minimap " + onOff(c.enabled));
                 break;
+            case "fixed":
+                c.fixed = !c.fixed;
+                PitMinimap.msg(c.fixed ? "Fixed full-map mode (north-up, doesn't move)" : "Follow mode (centered on you)");
+                break;
+            case "center":
+                if (a.length >= 3) {
+                    c.centerX = num(a, 1, c.centerX);
+                    c.centerZ = num(a, 2, c.centerZ);
+                } else {
+                    c.centerX = (int) Math.floor(mc.thePlayer.posX);
+                    c.centerZ = (int) Math.floor(mc.thePlayer.posZ);
+                }
+                c.hasCenter = true;
+                PitMinimap.msg("Map center set to " + c.centerX + ", " + c.centerZ);
+                break;
+            case "area":
+                c.radius = MinimapConfig.clamp(num(a, 1, c.radius), 20, 300);
+                PitMinimap.msg("Map covers " + (c.radius * 2) + " x " + (c.radius * 2) + " blocks");
+                break;
             case "rotate":
                 c.rotate = !c.rotate;
-                PitMinimap.msg(c.rotate ? "Map rotates with you" : "Map is north-up");
+                PitMinimap.msg("Follow-mode rotation " + onOff(c.rotate));
                 break;
             case "coords":
                 c.showCoords = !c.showCoords;
@@ -73,16 +97,25 @@ public class MapCommand extends CommandBase {
                 PitMinimap.msg("Pit-only mode " + onOff(c.pitOnly));
                 break;
             case "zoom":
-                c.zoom = clamp(num(a, 1, c.zoom), 12, 160);
-                PitMinimap.msg("Zoom: " + c.zoom + " blocks");
+                c.zoom = MinimapConfig.clamp(num(a, 1, c.zoom), 12, 160);
+                PitMinimap.msg("Follow-mode zoom: " + c.zoom + " blocks");
                 break;
             case "size":
-                c.size = clamp(num(a, 1, c.size), 60, 200);
+                c.size = MinimapConfig.clamp(num(a, 1, c.size), 60, 300);
                 PitMinimap.msg("Size: " + c.size);
                 break;
             case "opacity":
-                c.opacity = clamp(num(a, 1, (int) (c.opacity * 100)), 20, 100) / 100f;
+                c.opacity = MinimapConfig.clamp(num(a, 1, (int) (c.opacity * 100)), 20, 100) / 100f;
                 PitMinimap.msg("Opacity: " + (int) (c.opacity * 100) + "%");
+                break;
+            case "pos":
+                if (a.length < 3) {
+                    PitMinimap.msg("Usage: /pitmap pos <x%> <y%>  (0 0 = top-left, 100 100 = bottom-right)");
+                    return;
+                }
+                c.posX = MinimapConfig.clamp(num(a, 1, 100), 0, 100) / 100f;
+                c.posY = MinimapConfig.clamp(num(a, 2, 0), 0, 100) / 100f;
+                PitMinimap.msg("Position set");
                 break;
             case "corner":
                 if (a.length < 2) {
@@ -90,8 +123,9 @@ public class MapCommand extends CommandBase {
                     return;
                 }
                 String s = a[1].toLowerCase();
-                c.corner = s.equals("tl") ? 0 : s.equals("tr") ? 1 : s.equals("bl") ? 2 : 3;
-                PitMinimap.msg("Corner set");
+                c.posX = (s.equals("tr") || s.equals("br")) ? 1f : 0f;
+                c.posY = (s.equals("bl") || s.equals("br")) ? 1f : 0f;
+                PitMinimap.msg("Moved to corner");
                 break;
             case "wp":
             case "waypoint":
@@ -156,9 +190,5 @@ public class MapCommand extends CommandBase {
         } catch (Exception e) {
             return fallback;
         }
-    }
-
-    private static int clamp(int v, int lo, int hi) {
-        return Math.max(lo, Math.min(hi, v));
     }
 }

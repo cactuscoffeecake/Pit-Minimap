@@ -23,36 +23,71 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.opengl.GL11;
 
+import java.util.Arrays;
+
 public class MinimapRenderer {
 
-    private static final int N = 128;          // terrain texture resolution
-    private static final int UPDATE_TICKS = 8; // how often terrain is resampled
+    private static final int N = 192; // terrain texture resolution
 
     private final Minecraft mc = Minecraft.getMinecraft();
     private DynamicTexture texture;
     private int tickCounter = 0;
     private double texCenterX, texCenterZ, texSpan = 1;
     private boolean hasTexture = false;
+    private String lastKey = "";
+    private World lastWorld = null;
+    private boolean warnedCenter = false;
 
     // ---------------------------------------------------------------- terrain
 
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END || !shouldRender()) return;
-        if (tickCounter++ % UPDATE_TICKS != 0) return;
-        updateTerrain();
+        MinimapConfig cfg = PitMinimap.config;
+
+        // First time in fixed mode: use the current position as the map center.
+        if (cfg.fixed && !cfg.hasCenter) {
+            cfg.centerX = (int) Math.floor(mc.thePlayer.posX);
+            cfg.centerZ = (int) Math.floor(mc.thePlayer.posZ);
+            cfg.hasCenter = true;
+            cfg.save();
+            if (!warnedCenter) {
+                warnedCenter = true;
+                PitMinimap.msg("Map centered on your position. Stand in the middle of the Pit and run "
+                        + "/pitmap center, then adjust with /pitmap area <blocks>.");
+            }
+        }
+
+        // Rebuild the texture from scratch if anything that affects it changed.
+        String key = cfg.fixed + ":" + cfg.centerX + ":" + cfg.centerZ + ":" + cfg.radius + ":" + cfg.zoom;
+        boolean reset = !key.equals(lastKey) || mc.theWorld != lastWorld;
+        if (reset) {
+            lastKey = key;
+            lastWorld = mc.theWorld;
+            if (texture != null) Arrays.fill(texture.getTextureData(), 0);
+            hasTexture = false;
+            tickCounter = 0;
+        }
+
+        int interval = cfg.fixed ? 40 : 12;
+        if (tickCounter++ % interval != 0) return;
+        updateTerrain(cfg);
     }
 
-    private void updateTerrain() {
-        MinimapConfig cfg = PitMinimap.config;
+    private void updateTerrain(MinimapConfig cfg) {
         World world = mc.theWorld;
         if (texture == null) texture = new DynamicTexture(N, N);
 
-        // Texture covers 1.5x the visible diameter so a rotated square view is always filled.
-        texSpan = cfg.zoom * 2 * 1.5;
+        if (cfg.fixed) {
+            texSpan = cfg.radius * 2;
+            texCenterX = cfg.centerX + 0.5;
+            texCenterZ = cfg.centerZ + 0.5;
+        } else {
+            texSpan = cfg.zoom * 2 * 1.5; // 1.5x so a rotated view is always filled
+            texCenterX = mc.thePlayer.posX;
+            texCenterZ = mc.thePlayer.posZ;
+        }
         double scale = texSpan / N;
-        texCenterX = mc.thePlayer.posX;
-        texCenterZ = mc.thePlayer.posZ;
 
         int[] heights = new int[N * N];
         int[] pixels = texture.getTextureData();
@@ -66,7 +101,8 @@ public class MinimapRenderer {
                 Chunk chunk = world.getChunkFromChunkCoords(wx >> 4, wz >> 4);
                 if (chunk == null || chunk.isEmpty()) {
                     heights[idx] = -1;
-                    pixels[idx] = 0;
+                    // Fixed mode: keep what we already know about areas that are out of render distance.
+                    if (!cfg.fixed) pixels[idx] = 0;
                     continue;
                 }
 
@@ -113,9 +149,8 @@ public class MinimapRenderer {
         FontRenderer font = mc.fontRendererObj;
 
         int size = cfg.size;
-        int margin = 6;
-        int x = (cfg.corner % 2 == 0) ? margin : sr.getScaledWidth() - size - margin;
-        int y = (cfg.corner < 2) ? margin : sr.getScaledHeight() - size - margin - 12;
+        int[] o = cfg.origin(sr.getScaledWidth(), sr.getScaledHeight());
+        int x = o[0], y = o[1];
         int cx = x + size / 2, cy = y + size / 2;
 
         float partial = e.partialTicks;
@@ -125,8 +160,13 @@ public class MinimapRenderer {
         float yaw = mc.thePlayer.prevRotationYaw
                 + (mc.thePlayer.rotationYaw - mc.thePlayer.prevRotationYaw) * partial;
 
-        double ppb = size / (2.0 * cfg.zoom);                       // pixels per block
-        double theta = cfg.rotate ? Math.toRadians(180.0 - yaw) : 0; // map rotation
+        // View: fixed = whole Pit, north-up, centered on the map center. Follow = centered on you.
+        boolean rot = !cfg.fixed && cfg.rotate;
+        double vx = cfg.fixed ? cfg.centerX + 0.5 : px;
+        double vz = cfg.fixed ? cfg.centerZ + 0.5 : pz;
+        double viewHalf = cfg.fixed ? cfg.radius : cfg.zoom;
+        double ppb = size / (2.0 * viewHalf); // GUI pixels per block
+        double theta = rot ? Math.toRadians(180.0 - yaw) : 0;
         double cos = Math.cos(theta), sin = Math.sin(theta);
 
         GlStateManager.pushMatrix();
@@ -145,8 +185,8 @@ public class MinimapRenderer {
 
         GlStateManager.pushMatrix();
         GlStateManager.translate(cx, cy, 0);
-        if (cfg.rotate) GlStateManager.rotate(180f - yaw, 0, 0, 1);
-        GlStateManager.translate(-(px - texCenterX) * ppb, -(pz - texCenterZ) * ppb, 0);
+        if (rot) GlStateManager.rotate(180f - yaw, 0, 0, 1);
+        GlStateManager.translate((texCenterX - vx) * ppb, (texCenterZ - vz) * ppb, 0);
         GlStateManager.enableTexture2D();
         GlStateManager.color(1f, 1f, 1f, cfg.opacity);
         GlStateManager.bindTexture(texture.getGlTextureId());
@@ -157,15 +197,15 @@ public class MinimapRenderer {
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
         GlStateManager.color(1f, 1f, 1f, 1f);
 
-        // compass letters
         drawCompass(font, cx, cy, size / 2 - 6, cos, sin);
+
+        double half = size / 2.0 - 4;
 
         // waypoints
         if (cfg.showWaypoints) {
-            double half = size / 2.0 - 4;
             for (MinimapConfig.Waypoint wp : cfg.waypoints) {
-                double rx = (wp.x + 0.5 - px) * ppb;
-                double rz = (wp.z + 0.5 - pz) * ppb;
+                double rx = (wp.x + 0.5 - vx) * ppb;
+                double rz = (wp.z + 0.5 - vz) * ppb;
                 double sx = rx * cos - rz * sin;
                 double sy = rx * sin + rz * cos;
                 boolean edge = false;
@@ -195,15 +235,24 @@ public class MinimapRenderer {
             }
         }
 
-        drawPlayerArrow(cx, cy, cfg.rotate ? 0f : yaw + 180f);
+        // player arrow (moves across the fixed map; pinned to the edge if you leave it)
+        double prx = (px - vx) * ppb, prz = (pz - vz) * ppb;
+        double psx = prx * cos - prz * sin;
+        double psy = prx * sin + prz * cos;
+        double pm = Math.max(Math.abs(psx), Math.abs(psy));
+        if (pm > half) {
+            psx *= half / pm;
+            psy *= half / pm;
+        }
+        drawPlayerArrow((float) (cx + psx), (float) (cy + psy), rot ? 0f : yaw + 180f);
 
-        // coordinates
+        // coordinates (below the map, or above it if there's no room)
         if (cfg.showCoords) {
             String dir = EnumFacing.fromAngle(yaw).getName();
             dir = Character.toUpperCase(dir.charAt(0)) + dir.substring(1);
             String text = (int) Math.floor(px) + ", " + (int) Math.floor(py) + ", " + (int) Math.floor(pz)
                     + "  " + dir;
-            int ty = (cfg.corner < 2) ? y + size + 3 : y - 10;
+            int ty = (y + size + 14 <= sr.getScaledHeight()) ? y + size + 3 : y - 10;
             font.drawStringWithShadow(text, x + size / 2f - font.getStringWidth(text) / 2f, ty, 0xFFFFFF);
         }
 
@@ -225,9 +274,9 @@ public class MinimapRenderer {
         }
     }
 
-    private void drawPlayerArrow(int cx, int cy, float angle) {
+    private void drawPlayerArrow(float ax, float ay, float angle) {
         GlStateManager.pushMatrix();
-        GlStateManager.translate(cx, cy, 0);
+        GlStateManager.translate(ax, ay, 0);
         GlStateManager.rotate(angle, 0, 0, 1);
         GlStateManager.disableTexture2D();
         GlStateManager.disableCull();
@@ -235,15 +284,13 @@ public class MinimapRenderer {
         Tessellator tess = Tessellator.getInstance();
         WorldRenderer wr = tess.getWorldRenderer();
 
-        // dark outline
         GlStateManager.color(0f, 0f, 0f, 1f);
         wr.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION);
         wr.pos(0, -7, 0).endVertex(); wr.pos(5.5, 5, 0).endVertex(); wr.pos(0, 2.5, 0).endVertex();
         wr.pos(0, -7, 0).endVertex(); wr.pos(0, 2.5, 0).endVertex(); wr.pos(-5.5, 5, 0).endVertex();
         tess.draw();
 
-        // white fill
-        GlStateManager.color(1f, 1f, 1f, 1f);
+        GlStateManager.color(1f, 0.25f, 0.25f, 1f);
         wr.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION);
         wr.pos(0, -5, 0).endVertex(); wr.pos(4, 4, 0).endVertex(); wr.pos(0, 2, 0).endVertex();
         wr.pos(0, -5, 0).endVertex(); wr.pos(0, 2, 0).endVertex(); wr.pos(-4, 4, 0).endVertex();

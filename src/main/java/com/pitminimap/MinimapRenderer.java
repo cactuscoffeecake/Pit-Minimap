@@ -46,7 +46,7 @@ public class MinimapRenderer {
         MinimapConfig cfg = PitMinimap.config;
 
         // First time in fixed mode: use the current position as the map center.
-        if (cfg.fixed && !cfg.hasCenter) {
+        if (!cfg.hasCenter) {
             cfg.centerX = (int) Math.floor(mc.thePlayer.posX);
             cfg.centerZ = (int) Math.floor(mc.thePlayer.posZ);
             cfg.hasCenter = true;
@@ -59,7 +59,8 @@ public class MinimapRenderer {
         }
 
         // Rebuild the texture from scratch if anything that affects it changed.
-        String key = cfg.fixed + ":" + cfg.centerX + ":" + cfg.centerZ + ":" + cfg.radius + ":" + cfg.zoom;
+        boolean full = cfg.isFull();
+        String key = full ? "F:" + cfg.centerX + ":" + cfg.centerZ + ":" + cfg.radius : "Z:" + cfg.zoom;
         boolean reset = !key.equals(lastKey) || mc.theWorld != lastWorld;
         if (reset) {
             lastKey = key;
@@ -69,7 +70,7 @@ public class MinimapRenderer {
             tickCounter = 0;
         }
 
-        int interval = cfg.fixed ? 40 : 12;
+        int interval = full ? 40 : 12;
         if (tickCounter++ % interval != 0) return;
         updateTerrain(cfg);
     }
@@ -78,7 +79,8 @@ public class MinimapRenderer {
         World world = mc.theWorld;
         if (texture == null) texture = new DynamicTexture(N, N);
 
-        if (cfg.fixed) {
+        boolean full = cfg.isFull();
+        if (full) {
             texSpan = cfg.radius * 2;
             texCenterX = cfg.centerX + 0.5;
             texCenterZ = cfg.centerZ + 0.5;
@@ -102,7 +104,7 @@ public class MinimapRenderer {
                 if (chunk == null || chunk.isEmpty()) {
                     heights[idx] = -1;
                     // Fixed mode: keep what we already know about areas that are out of render distance.
-                    if (!cfg.fixed) pixels[idx] = 0;
+                    if (!full) pixels[idx] = 0;
                     continue;
                 }
 
@@ -160,11 +162,12 @@ public class MinimapRenderer {
         float yaw = mc.thePlayer.prevRotationYaw
                 + (mc.thePlayer.rotationYaw - mc.thePlayer.prevRotationYaw) * partial;
 
-        // View: fixed = whole Pit, north-up, centered on the map center. Follow = centered on you.
-        boolean rot = !cfg.fixed && cfg.rotate;
-        double vx = cfg.fixed ? cfg.centerX + 0.5 : px;
-        double vz = cfg.fixed ? cfg.centerZ + 0.5 : pz;
-        double viewHalf = cfg.fixed ? cfg.radius : cfg.zoom;
+        // View: full = whole Pit, fixed and north-up (arrow moves). Zoomed in = centered on you (arrow stays put).
+        boolean full = cfg.isFull();
+        boolean rot = !full && cfg.rotate;
+        double vx = full ? cfg.centerX + 0.5 : px;
+        double vz = full ? cfg.centerZ + 0.5 : pz;
+        double viewHalf = full ? cfg.radius : cfg.zoom;
         double ppb = size / (2.0 * viewHalf); // GUI pixels per block
         double theta = rot ? Math.toRadians(180.0 - yaw) : 0;
         double cos = Math.cos(theta), sin = Math.sin(theta);

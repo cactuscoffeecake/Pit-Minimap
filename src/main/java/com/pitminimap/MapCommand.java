@@ -42,8 +42,8 @@ public class MapCommand extends CommandBase {
 
         if (a.length == 0 || a[0].equalsIgnoreCase("help")) {
             PitMinimap.msg("\u00a7fLayout:\u00a77 edit | size <60-300> | pos <x%> <y%> | corner <tl|tr|bl|br> | opacity <20-100>");
-            PitMinimap.msg("\u00a7fFixed map:\u00a77 center [x z] | area <20-300> | fixed (toggle full-map/follow)");
-            PitMinimap.msg("\u00a7fToggles:\u00a77 toggle | coords | shade | pitonly | waypoints | rotate (follow mode) | zoom <n> (follow mode)");
+            PitMinimap.msg("\u00a7fZoom:\u00a77 zoom <12-300> | zoom full | center [x z] | area <20-300> (full-map size)");
+            PitMinimap.msg("\u00a7fToggles:\u00a77 toggle | coords | shade | pitonly | waypoints | rotate (zoomed-in only)");
             PitMinimap.msg("\u00a7fWaypoints:\u00a77 wp add <name> | wp remove <name> | wp list | wp clear");
             return;
         }
@@ -57,10 +57,6 @@ public class MapCommand extends CommandBase {
                 c.enabled = !c.enabled;
                 PitMinimap.msg("Minimap " + onOff(c.enabled));
                 break;
-            case "fixed":
-                c.fixed = !c.fixed;
-                PitMinimap.msg(c.fixed ? "Fixed full-map mode (north-up, doesn't move)" : "Follow mode (centered on you)");
-                break;
             case "center":
                 if (a.length >= 3) {
                     c.centerX = num(a, 1, c.centerX);
@@ -73,12 +69,14 @@ public class MapCommand extends CommandBase {
                 PitMinimap.msg("Map center set to " + c.centerX + ", " + c.centerZ);
                 break;
             case "area":
+                boolean wasFull = c.isFull();
                 c.radius = MinimapConfig.clamp(num(a, 1, c.radius), 20, 300);
+                if (wasFull) c.zoom = c.radius; // stay on the full map
                 PitMinimap.msg("Map covers " + (c.radius * 2) + " x " + (c.radius * 2) + " blocks");
                 break;
             case "rotate":
                 c.rotate = !c.rotate;
-                PitMinimap.msg("Follow-mode rotation " + onOff(c.rotate));
+                PitMinimap.msg("Rotation (zoomed-in only) " + onOff(c.rotate));
                 break;
             case "coords":
                 c.showCoords = !c.showCoords;
@@ -97,8 +95,10 @@ public class MapCommand extends CommandBase {
                 PitMinimap.msg("Pit-only mode " + onOff(c.pitOnly));
                 break;
             case "zoom":
-                c.zoom = MinimapConfig.clamp(num(a, 1, c.zoom), 12, 160);
-                PitMinimap.msg("Follow-mode zoom: " + c.zoom + " blocks");
+                if (a.length > 1 && a[1].equalsIgnoreCase("full")) c.zoom = c.radius;
+                else c.zoom = MinimapConfig.clamp(num(a, 1, c.zoom), 12, 300);
+                PitMinimap.msg(c.isFull() ? "Full map (arrow moves, map is fixed)"
+                        : "Zoomed in: " + c.zoom + " blocks (arrow centered)");
                 break;
             case "size":
                 c.size = MinimapConfig.clamp(num(a, 1, c.size), 60, 300);

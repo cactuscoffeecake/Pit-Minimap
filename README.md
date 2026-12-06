@@ -2,7 +2,7 @@
 
 A terrain-only minimap for The Hypixel Pit. It never shows other players.
 
-By default it shows the **whole Pit on a fixed, north-up map**. The map never moves or rotates; your arrow moves across it.
+Zoomed out all the way, it shows the **whole Pit on a fixed, north-up map** and your arrow moves across it. Zoom in and your arrow stays centered while the map scrolls under it.
 
 ## First-time setup
 1. Join the Pit and stand in the middle of the map.
@@ -15,13 +15,13 @@ By default it shows the **whole Pit on a fixed, north-up map**. The map never mo
 
 ## Controls (rebindable under Controls > Pit Minimap)
 - M: toggle map
-- Numpad +/-: show less/more of the map (changes the area)
+- Numpad +/-: zoom in/out (zoom out all the way to get the fixed full map)
 - B: drop a quick waypoint at your position
 
 ## Commands: /pitmap (alias /pmap)
 - Layout: `edit`, `size`, `pos`, `corner`, `opacity`
-- Fixed map: `center [x z]`, `area <20-300>`, `fixed` (switch to/from follow mode)
-- Toggles: `toggle`, `coords`, `shade`, `pitonly`, `waypoints`, `rotate` and `zoom <n>` (follow mode only)
+- Zoom: `zoom <12-300>`, `zoom full`, `center [x z]`, `area <20-300>` (size of the full map)
+- Toggles: `toggle`, `coords`, `shade`, `pitonly`, `waypoints`, `rotate` (zoomed-in only)
 - Waypoints: `wp add <name>`, `wp remove <name>`, `wp list`, `wp clear`
 
 Settings and waypoints save to `config/pitminimap.cfg`.

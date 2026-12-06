@@ -39,15 +39,19 @@ public class MinimapConfig {
     public float posX = 1f;              // 0 = left edge, 1 = right edge
     public float posY = 0f;              // 0 = top edge,  1 = bottom edge
 
-    // --- fixed full-map mode (default) ---
-    public boolean fixed = true;         // true: whole Pit, north-up, never moves
+    // --- full map: when zoom >= radius the whole Pit is shown, fixed and north-up ---
     public boolean hasCenter = false;
     public int centerX = 0, centerZ = 0; // middle of the Pit map
     public int radius = 100;             // blocks from center to the map edge (20-300)
 
-    // --- follow mode settings (used when fixed = false) ---
-    public boolean rotate = true;
-    public int zoom = 48;
+    // --- zoom: blocks shown from the map edge to the center. Below `radius` the map follows you
+    //     (arrow centered); at or above `radius` the whole Pit is shown and the arrow moves. ---
+    public boolean rotate = false;
+    public int zoom = 100;
+
+    public boolean isFull() {
+        return zoom >= radius;
+    }
 
     public final List<Waypoint> waypoints = new ArrayList<Waypoint>();
 
@@ -87,13 +91,12 @@ public class MinimapConfig {
             size = clamp(Integer.parseInt(p.getProperty("size", "130")), 60, 300);
             posX = clampF(Float.parseFloat(p.getProperty("posX", "1")), 0f, 1f);
             posY = clampF(Float.parseFloat(p.getProperty("posY", "0")), 0f, 1f);
-            fixed = Boolean.parseBoolean(p.getProperty("fixed", "true"));
             hasCenter = Boolean.parseBoolean(p.getProperty("hasCenter", "false"));
             centerX = Integer.parseInt(p.getProperty("centerX", "0"));
             centerZ = Integer.parseInt(p.getProperty("centerZ", "0"));
             radius = clamp(Integer.parseInt(p.getProperty("radius", "100")), 20, 300);
-            rotate = Boolean.parseBoolean(p.getProperty("rotate", "true"));
-            zoom = clamp(Integer.parseInt(p.getProperty("zoom", "48")), 12, 160);
+            rotate = Boolean.parseBoolean(p.getProperty("rotate", "false"));
+            zoom = clamp(Integer.parseInt(p.getProperty("zoom", "100")), 12, 300);
             waypoints.clear();
             for (int i = 0; p.containsKey("wp." + i); i++) {
                 String[] s = p.getProperty("wp." + i).split("\\|");
@@ -118,7 +121,6 @@ public class MinimapConfig {
         p.setProperty("size", String.valueOf(size));
         p.setProperty("posX", String.valueOf(posX));
         p.setProperty("posY", String.valueOf(posY));
-        p.setProperty("fixed", String.valueOf(fixed));
         p.setProperty("hasCenter", String.valueOf(hasCenter));
         p.setProperty("centerX", String.valueOf(centerX));
         p.setProperty("centerZ", String.valueOf(centerZ));

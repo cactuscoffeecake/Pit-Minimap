@@ -54,15 +54,14 @@ public class PitMinimap {
             config.save();
             msg("Minimap " + (config.enabled ? "enabled" : "disabled"));
         }
-        // Zoom keys change how much of the Pit the fixed map covers (or follow-mode zoom).
+        // Zoom in = arrow centered and map scrolls. Zoom all the way out = fixed full map.
         while (keyZoomIn.isPressed()) {
-            if (config.fixed) config.radius = Math.max(20, (int) Math.round(config.radius * 0.8));
-            else config.zoom = Math.max(12, (int) Math.round(config.zoom * 0.75));
+            config.zoom = Math.max(12, (int) Math.round(Math.min(config.zoom, config.radius) * 0.75));
             config.save();
         }
         while (keyZoomOut.isPressed()) {
-            if (config.fixed) config.radius = Math.min(300, (int) Math.round(config.radius * 1.25));
-            else config.zoom = Math.min(160, (int) Math.round(config.zoom * 1.33));
+            int nz = (int) Math.round(config.zoom * 1.33);
+            config.zoom = (nz >= config.radius * 0.85) ? config.radius : nz; // snap to the full map
             config.save();
         }
         while (keyWaypoint.isPressed()) {

@@ -1,0 +1,10 @@
+[
+  {
+    "modid": "pitminimap",
+    "name": "Pit Minimap",
+    "description": "A fair, terrain-only minimap with waypoints for The Hypixel Pit. Does not show other players.",
+    "version": "${version}",
+    "mcversion": "1.8.9",
+    "authorList": ["You"]
+  }
+]
